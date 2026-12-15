@@ -25,7 +25,7 @@ const secret = randomBytes(32).toString('hex');
 const checks = [];
 const check = (name, ok, detail) => { checks.push({ name, ok: Boolean(ok), detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
 
-const fan = fork(new URL('./chat.mjs', import.meta.url), [], { execArgv: ['--max-old-space-size=512'], env: { ...process.env, FAN_FIXTURE_SECRET: secret, FAN_FIXTURE_DB: storePath }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+const fan = fork(new URL('./chat.mjs', import.meta.url), [], { execArgv: ['--max-old-space-size=512'], env: { ...process.env, FAN_FIXTURE_SECRET: secret, FAN_FIXTURE_DB: storePath, FAN_FIXTURE_MAX_PAGES: process.env.FAN_FIXTURE_MAX_PAGES ?? '8192' }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
 const inbox = [];
 let waiter = null;
 fan.on('message', m => { if (waiter) { const w = waiter; waiter = null; w(m); } else inbox.push(m); });
@@ -146,15 +146,15 @@ try {
         statuses.push(...results);
         await sleep(300);
       }
-      check(`renewal wave at ${Math.round(elapsed / 1000)}s re-admitted every spectator`, statuses.every(s => s === 200), `${statuses.filter(s => s === 200).length}/${statuses.length} renewed`);
+      check(`renewal wave at ${Math.round(elapsed / 1000)}s re-admitted every spectator`, statuses.length > 0 && statuses.every(s => s === 200), `${statuses.filter(s => s === 200).length}/${statuses.length} renewed`);
     }
   })();
 
-  let n = 0;
+  let n = 0, lastPostStatus = null;
   const end = t0 + runSec * 1000;
   while (performance.now() < end - 400) {
     const body = `تعليق مستمر ${++n} ` + 'ا'.repeat(360);
-    try { const r = await send(3 + (n % 90), body); if (r.status === 201) publishedIds.push(r.body.id); } catch (e) { check('paced post transport', false, e.message); }
+    try { const r = await send(3 + (n % 90), body); lastPostStatus = r.status; if (r.status === 201) publishedIds.push(r.body.id); } catch (e) { lastPostStatus = 'error'; check('paced post transport', false, e.message); }
     await sleep(250);
   }
   await events;
@@ -163,7 +163,10 @@ try {
 
   const live = conns.filter(c => c.status === 200 && !c.closed && !c.paused);
   const exact = live.filter(c => c.seen.size === publishedIds.length - c.since);
-  check('every connected spectator received every message published since it connected', exact.length === live.length, `${exact.length}/${live.length} exact, published ${publishedIds.length}`);
+  check('chat was still serving at the end of the run', live.length > 0 && lastPostStatus === 201, `live sessions ${live.length}, last write status ${lastPostStatus}`);
+  const expectedPosts = Math.floor((runSec * 1000) / 250) - 10;
+  check('the run carried load for its whole length', publishedIds.length >= Math.floor(expectedPosts * 0.9), `${publishedIds.length} published of about ${expectedPosts} expected`);
+  check('every connected spectator received every message published since it connected', live.length > 0 && exact.length === live.length, `${exact.length}/${live.length} exact, published ${publishedIds.length}`);
   const unexpected = conns.filter(c => c.status === 200 && c.closed && !c.disabled && !c.intentional && !c.paused && !c.stalled);
   check('no spectator lost the stream unexpectedly', unexpected.length === 0, unexpected.map(c => c.sub).join(',') || 'none');
   const stalledDropped = conns.filter(c => c.stalled && c.closed).length;
@@ -179,7 +182,7 @@ try {
   const survivors = conns.filter(c => c.status === 200 && !c.paused && !c.stalled && !c.closed);
   await ask('disable');
   await sleep(300);
-  check('shutdown ended every live stream', survivors.every(c => c.disabled), `${survivors.filter(c => c.disabled).length}/${survivors.length}`);
+  check('shutdown ended every live stream', survivors.length > 0 && survivors.every(c => c.disabled), `${survivors.filter(c => c.disabled).length}/${survivors.length}`);
   check('shutdown rejected new connections', (await connect(3)).status === 503, 'expect 503');
   check('shutdown rejected new writes', (await send(3, 'بعد الإيقاف')).status === 503, 'expect 503');
 
