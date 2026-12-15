@@ -1,0 +1,4 @@
+{"elapsedSec":1,"rssMiB":68,"eventLoopLagMs":0,"liveStreams":100,"storeBytes":4096,"slowClosed":0,"stalledDropped":0,"published":0}
+{"elapsedSec":16,"rssMiB":69,"eventLoopLagMs":2,"liveStreams":100,"storeBytes":57344,"slowClosed":0,"stalledDropped":0,"published":59}
+{"elapsedSec":31,"rssMiB":71,"eventLoopLagMs":26,"liveStreams":98,"storeBytes":110592,"slowClosed":2,"stalledDropped":2,"published":113}
+{"elapsedSec":46,"rssMiB":71,"eventLoopLagMs":1,"liveStreams":98,"storeBytes":159744,"slowClosed":2,"stalledDropped":2,"published":172}
