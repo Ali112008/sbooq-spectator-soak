@@ -1,0 +1,89 @@
+name: spectator-chat-ramp
+
+# Ramp test: grows the number of spectator streams step by step and records,
+# per step, live streams, chat RSS, chat event-loop lag, per-spectator delivery
+# exactness, refused admissions and dropped connections, then stops at the first
+# step where either the chat or the load generator degrades. Not Sbooq.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'soak/ramp.mjs'
+      - 'soak/chat-ramp.mjs'
+      - '.github/workflows/spectator-chat-ramp.yml'
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: Comma separated stream counts to ramp through
+        required: true
+        default: '200,500,1000,2000,3000,5000'
+      step-ms:
+        description: Milliseconds held at each step
+        required: true
+        default: '75000'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spectator-chat-ramp
+  cancel-in-progress: false
+
+jobs:
+  ramp:
+    name: spectator chat ramp
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preflight
+        run: |
+          set -euo pipefail
+          node --version
+          node -e "import('node:sqlite').then(m => { if (typeof m.DatabaseSync !== 'function') throw new Error('node:sqlite unavailable'); })"
+          nproc
+          free -m | head -2
+          ulimit -n
+      - name: Run ramp
+        run: node soak/ramp.mjs --steps "${{ inputs.steps || '200,500,1000,2000,3000,5000' }}" --step-ms "${{ inputs['step-ms'] || '75000' }}"
+      - name: Publish summary
+        if: always()
+        run: |
+          {
+            echo '# Spectator chat ramp'
+            echo
+            echo '| target | live | admitted | posts | chat RSS MiB | chat lag ms | chat CPU % | generator lag ms | closed | short | open failures |'
+            echo '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            if [ -f ramp-results/ramp.ndjson ]; then
+              node -e "const l=require('fs').readFileSync('ramp-results/ramp.ndjson','utf8').trim().split('\n').filter(Boolean).map(JSON.parse);for(const r of l)console.log('| '+[r.target,r.liveStreams,r.admitted,r.posts,r.chatRssMiB,r.chatLagMs,r.chatCpuPercent,r.generatorLagMs,r.closedStreams,r.spectatorsShort,r.openFailureCount].join(' | ')+' |')"
+            fi
+            if [ -f ramp-results/verdict.json ]; then echo; echo '```'; cat ramp-results/verdict.json; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Echo results into the log
+        if: always()
+        run: |
+          for f in ramp-results/*; do echo "--- $f"; cat "$f"; done
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectator-chat-ramp-results
+          path: ramp-results/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Commit results to the repository
+        if: always()
+        run: |
+          set -euo pipefail
+          dest="results/ramp-${GITHUB_RUN_ID}"
+          mkdir -p "$dest"
+          if [ -d ramp-results ]; then cp -r ramp-results/. "$dest/"; fi
+          git config user.name "soak-runner"
+          git config user.email "soak-runner@users.noreply.github.com"
+          git add results
+          git commit -m "ramp results for run ${GITHUB_RUN_ID} [skip ci]" || echo "nothing to commit"
+          git push
