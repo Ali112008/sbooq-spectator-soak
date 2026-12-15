@@ -1,0 +1,79 @@
+name: spectator-chat-soak-3h-v2
+
+# Three-hour soak: 100 spectator streams held throughout, continuous posts,
+# renewal waves, a sample every 15 seconds and a five-minute trend line, to see
+# whether anything drifts over hours that did not drift in thirty minutes.
+# The chat keeps only the newest 50 messages, so the store must stay bounded.
+# Not the Sbooq application.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'soak3/soak3h-v2.mjs'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Soak length in minutes (1-330)
+        required: true
+        default: '180'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spectator-chat-soak-3h-v2
+  cancel-in-progress: false
+
+jobs:
+  soak3:
+    name: spectator chat multi-hour soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preflight
+        run: |
+          set -euo pipefail
+          node --version
+          node -e "import('node:sqlite').then(m => { if (typeof m.DatabaseSync !== 'function') throw new Error('node:sqlite unavailable'); })"
+          nproc
+          free -m | head -2
+      - name: Run multi-hour soak
+        run: node soak3/soak3h-v2.mjs --minutes "${{ inputs.minutes || '180' }}"
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f soak3-results/summary.md ]; then cat soak3-results/summary.md >> "$GITHUB_STEP_SUMMARY"; else echo 'no summary was written' >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f soak3-results/five-minute.md ]; then { echo; echo '## Five-minute trend (raw)'; echo '```'; cat soak3-results/five-minute.md; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Echo results into the log
+        if: always()
+        run: |
+          if [ -f soak3-results/results.json ]; then cat soak3-results/results.json; fi
+          if [ -f soak3-results/five-minute.md ]; then echo '--- five minute ---'; cat soak3-results/five-minute.md; fi
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectator-chat-soak-3h-v2-results
+          path: soak3-results/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Commit results to the repository
+        if: always()
+        run: |
+          set -euo pipefail
+          dest="results/soak3-${GITHUB_RUN_ID}"
+          mkdir -p "$dest"
+          if [ -d soak3-results ]; then cp -r soak3-results/. "$dest/"; fi
+          git config user.name "soak-runner"
+          git config user.email "soak-runner@users.noreply.github.com"
+          git add results
+          git commit -m "three-hour soak results for run ${GITHUB_RUN_ID} [skip ci]" || echo "nothing to commit"
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash origin main && git push && break
+            echo "push attempt $i failed, retrying"; sleep 10
+          done
