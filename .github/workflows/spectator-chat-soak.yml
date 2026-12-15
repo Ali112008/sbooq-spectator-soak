@@ -1,0 +1,75 @@
+name: spectator-chat-soak
+
+# Runs the spectator chat service and its load generator on one GitHub-hosted
+# runner over loopback for 30 minutes. No inbound network, no external service,
+# no Sbooq code, no secrets. Results are written to the job summary, echoed to
+# the log, and committed back under results/ so they can be read without an
+# account. Read-only for everything except that one commit.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['results/**']
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Soak length in minutes (1-120)
+        required: true
+        default: '30'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spectator-chat-soak
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    name: spectator chat soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preflight
+        run: |
+          set -euo pipefail
+          node --version
+          node -e "import('node:sqlite').then(m => { if (typeof m.DatabaseSync !== 'function') throw new Error('node:sqlite unavailable'); console.log('node:sqlite ok'); })"
+          nproc
+          free -m | head -2
+      - name: Run soak
+        run: node soak/soak-30m.mjs --minutes "${{ inputs.minutes || '30' }}"
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f soak-results/summary.md ]; then cat soak-results/summary.md >> "$GITHUB_STEP_SUMMARY"; else echo 'no summary was written' >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Echo results into the log
+        if: always()
+        run: |
+          if [ -f soak-results/results.json ]; then cat soak-results/results.json; fi
+          if [ -f soak-results/timeline.ndjson ]; then echo '--- timeline ---'; cat soak-results/timeline.ndjson; fi
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectator-chat-soak-results
+          path: soak-results/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Commit results to the repository
+        if: always()
+        run: |
+          set -euo pipefail
+          dest="results/run-${GITHUB_RUN_ID}"
+          mkdir -p "$dest"
+          if [ -d soak-results ]; then cp -r soak-results/. "$dest/"; fi
+          printf 'run %s\ncommit %s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" > "$dest/run.txt"
+          git config user.name "soak-runner"
+          git config user.email "soak-runner@users.noreply.github.com"
+          git add results
+          git commit -m "soak results for run ${GITHUB_RUN_ID} [skip ci]" || echo "nothing to commit"
+          git push
