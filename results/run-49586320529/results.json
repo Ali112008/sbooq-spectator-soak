@@ -1,0 +1,108 @@
+{
+  "minutes": 30,
+  "runSec": 1800,
+  "renewalEverySec": 450,
+  "sampleEverySec": 15,
+  "publishedMessages": 3871,
+  "admittedSessions": 388,
+  "peakSimultaneousStreams": 100,
+  "liveAtShutdown": 96,
+  "stalledProbesDropped": 2,
+  "pausedReadersDropped": 0,
+  "samples": 120,
+  "peakRssMiB": 83,
+  "firstRssMiB": 68,
+  "lastRssMiB": 82,
+  "rssDriftMiB": 14,
+  "maxEventLoopLagMs": 2,
+  "storeBytesFirst": 4096,
+  "storeBytesLast": 3342336,
+  "storeDriftBytes": 3338240,
+  "checks": [
+    {
+      "name": "100 spectators admitted",
+      "ok": true,
+      "detail": "96 normal, 2 stalled, 2 paused"
+    },
+    {
+      "name": "25 extra admissions refused at the cap",
+      "ok": true,
+      "detail": "429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429"
+    },
+    {
+      "name": "write overload refused at 25% of the run",
+      "ok": true,
+      "detail": "accepted 8, refused 22"
+    },
+    {
+      "name": "write overload refused at 75% of the run",
+      "ok": false,
+      "detail": "accepted 0, refused 0"
+    },
+    {
+      "name": "renewal wave at 450s re-admitted every spectator",
+      "ok": true,
+      "detail": "96/96 renewed"
+    },
+    {
+      "name": "renewal wave at 900s re-admitted every spectator",
+      "ok": true,
+      "detail": "96/96 renewed"
+    },
+    {
+      "name": "renewal wave at 1350s re-admitted every spectator",
+      "ok": true,
+      "detail": "96/96 renewed"
+    },
+    {
+      "name": "chat was still serving at the end of the run",
+      "ok": true,
+      "detail": "live sessions 96, last write status 201"
+    },
+    {
+      "name": "the run carried load for its whole length",
+      "ok": false,
+      "detail": "3871 published of about 7190 expected"
+    },
+    {
+      "name": "every connected spectator received every message published since it connected",
+      "ok": true,
+      "detail": "96/96 exact, published 3871"
+    },
+    {
+      "name": "no spectator lost the stream unexpectedly",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "stalled transport dropped by the backlog cap",
+      "ok": true,
+      "detail": "2/2 stalled probes dropped"
+    },
+    {
+      "name": "paused reader observed (dropped at the cap if buffers filled)",
+      "ok": true,
+      "detail": "0/2 paused readers dropped"
+    },
+    {
+      "name": "no sample is missing",
+      "ok": true,
+      "detail": "120 complete of 120 expected"
+    },
+    {
+      "name": "shutdown ended every live stream",
+      "ok": true,
+      "detail": "96/96"
+    },
+    {
+      "name": "shutdown rejected new connections",
+      "ok": true,
+      "detail": "expect 503"
+    },
+    {
+      "name": "shutdown rejected new writes",
+      "ok": true,
+      "detail": "expect 503"
+    }
+  ]
+}
