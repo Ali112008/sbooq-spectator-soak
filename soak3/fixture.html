@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سبوق | شات الجمهور</title>
+  <style>
+  *{box-sizing:border-box}body{margin:0;background:#eef3ee;color:#152f24;font:16px/1.65 system-ui,sans-serif}main{max-width:720px;margin:5vh auto;padding:0 16px}.badge{background:#fff0ca;color:#4c380d;border-radius:99px;padding:4px 12px;display:inline-block;margin-bottom:12px;font-size:13px}header{background:#173d32;color:#fff;border-radius:19px 19px 0 0;padding:22px 25px}header strong{color:#aadeca}h1{margin:4px 0;font-size:clamp(25px,6vw,36px)}header p{margin:4px 0;color:#deefe4}section{background:white;padding:20px 24px;border:1px solid #d8e4dd;border-top:0;border-radius:0 0 19px 19px}.status{color:#175641}.status.off{color:#7a3823}ul{list-style:none;padding:13px 0;border-top:1px solid #d8e4dd;margin:12px 0;display:grid;gap:10px;min-height:96px}li{background:#ebf5ee;padding:10px 14px;border-radius:10px;overflow-wrap:anywhere;white-space:pre-wrap}li span{display:block;font-size:13px;font-weight:700;color:#436358}form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{flex:1 1 210px}textarea{display:block;border:1px solid #68887a;border-radius:8px;resize:vertical;padding:9px;width:100%;font:inherit;min-height:66px}button{border:0;background:#1b5b45;color:#fff;padding:10px 18px;border-radius:8px;font:inherit;font-weight:700}button:disabled{opacity:.55}[hidden]{display:none}.notice{color:#7a3823;margin:10px 0 0}@media(max-width:440px){main{margin-top:20px}section,header{padding:17px}button{width:100%}}
+  </style>
+</head>
+<body><main><span class="badge">تجربة محلية • بيانات وهمية</span><header><strong>سبوق</strong><h1>شات الجمهور</h1><p>غرفة السباق التجريبي • منفصلة عن الترشيحات</p></header><section aria-label="شات الجمهور التجريبي"><strong id="status" class="status" role="status">جارٍ الاتصال…</strong><ul id="feed" aria-live="polite" aria-label="رسائل الجمهور"></ul><form hidden><label>تعليقك<textarea required maxlength="400" name="body" placeholder="اكتب تعليقًا"></textarea></label><button>إرسال</button></form><div class="notice" id="notice" role="status"></div></section></main>
+<script>
+const statusEl=document.querySelector('#status'),feed=document.querySelector('#feed'), form=document.querySelector('form'), notice=document.querySelector('#notice');
+const auth=sessionStorage.getItem('spectator_fixture_token');
+const headers={authorization:auth}; let retry, previousBody, disabled=false;
+function add(row){const item=document.createElement('li'), role=document.createElement('span');role.textContent='مشجع';item.append(role,document.createTextNode(row.body));feed.append(item);if(feed.children.length>50)feed.firstChild.remove();}
+function turnOff(label){disabled=true;form.hidden=true;statusEl.classList.add('off');statusEl.textContent=label;}
+async function connect(){if(!auth){turnOff('الدخول متاح للحسابات التجريبية فقط');return;}
+  try{const response=await fetch('/events',{headers});if(!response.ok){turnOff(response.status===429?'شات الجمهور ممتلئ الآن':'شات الجمهور غير متاح');return;}
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+    for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;
+      for(let end;(end=buf.indexOf('\n\n'))>=0;){const frame=buf.slice(0,end);buf=buf.slice(end+2);const match=frame.match(/^event: (\w+)\ndata: (.*)$/);if(!match)continue;
+        if(match[1]==='ready'){feed.replaceChildren();JSON.parse(match[2]).forEach(add);statusEl.textContent='متصل الآن';form.hidden=false;}
+        if(match[1]==='message')add(JSON.parse(match[2]));
+        if(match[1]==='disabled')turnOff('تم إيقاف شات الجمهور');
+      }
+    }
+    if(!disabled)turnOff('انقطع الاتصال بالشات');
+  }catch{if(!disabled)turnOff('تعذّر الاتصال بالشات');}
+}
+form.addEventListener('submit',async e=>{e.preventDefault();const btn=form.querySelector('button'), field=form.elements.body, body=field.value.trim();if(btn.disabled||disabled||!body)return;btn.disabled=true;
+  if(body!==previousBody){previousBody=body;retry=crypto.randomUUID();}
+  try{const r=await fetch('/messages',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({body,retry})});if(!r.ok){notice.textContent=r.status===429?'الإرسال متوقف لحظيًا بسبب الضغط. حاول بعد قليل.':'تعذّر إرسال التعليق.';return;}
+    notice.textContent='';field.value='';previousBody=undefined;
+  }catch{notice.textContent='لم يؤكّد الإرسال. حاول مرة أخرى.';}finally{btn.disabled=false;}
+});
+connect();
+</script></body></html>
